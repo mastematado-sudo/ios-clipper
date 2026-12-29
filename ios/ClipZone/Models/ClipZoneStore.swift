@@ -160,16 +160,14 @@ final class ClipZoneStore: ObservableObject {
     }
 
     func saveInstantClip() {
+        // Apenas sinaliza o timestamp para a extensão ReplayKit exportar os últimos N segundos
+        // SEM parar a gravação contínua em segundo plano!
         if let defaults = UserDefaults(suiteName: Self.appGroupID) {
             defaults.set(Date().timeIntervalSince1970, forKey: "saveClipRequestedAt")
         }
-        if RPScreenRecorder.shared().isRecording {
-            toggleRealScreenRecording()
-            return
-        }
         recordClipMetadata()
         let g = activeGame
-        showToast("● Clipe de \(g.clipDuration)s registrado!")
+        showToast("● Últimos \(g.clipDuration)s salvos (continua gravando)!")
     }
 
     private func recordClipMetadata() {

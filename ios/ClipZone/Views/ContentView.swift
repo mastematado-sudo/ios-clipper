@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var dragStart = CGSize.zero
     @State private var isDragging = false
     @State private var panelHiddenMomentarily = false
+    @State private var volumeMonitor = VolumeDoubleTapMonitor()
 
     var body: some View {
         ZStack {
@@ -92,6 +93,16 @@ struct ContentView: View {
                 }
                 .allowsHitTesting(false)
             }
+        }
+        .onAppear {
+            volumeMonitor.onDoubleVolumeUp = {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                store.saveInstantClip()
+            }
+            volumeMonitor.start()
+        }
+        .onDisappear {
+            volumeMonitor.stop()
         }
     }
 

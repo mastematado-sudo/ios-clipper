@@ -151,8 +151,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard !selected.isEmpty else { return }
 
         isExporting = true
-        mergeAndSaveToPhotos(urls: selected) { [weak self] in
-            self?.isExporting = false
+        let urlsToMerge = selected
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.mergeAndSaveToPhotos(urls: urlsToMerge) {
+                self?.queue.async {
+                    self?.isExporting = false
+                }
+            }
         }
     }
 
