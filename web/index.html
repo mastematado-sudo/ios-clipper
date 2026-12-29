@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#040308" />
+  <link rel="apple-touch-icon" href="assets/cover.jpg" />
+  <link rel="icon" type="image/jpeg" href="assets/cover.jpg" />
+  <link rel="manifest" href="manifest.json" />
+  <title>iOS Clipper — Clipador Profissional</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="glow g1"></div>
+  <div class="glow g2"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo logo-img"><img src="assets/cover.jpg" alt="iOS Clipper" /></div>
+      <div>
+        <h1>iOS Clipper <span class="tag-pro">PRO</span></h1>
+        <p>Rápido • Seguro • Estável</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="engine-pill" id="engine-status"><span class="dot on"></span> Engine Ativo</span>
+      <button class="icon-pill" id="btn-toggle-hud" title="Mostrar/Ocultar Bolha HUD">HUD</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ABA 1: JOGOS & PERFIS -->
+    <section id="tab-games" class="tab-panel active">
+      <div class="cover-hero">
+        <img src="assets/cover.jpg" alt="Capa iOS Clipper" />
+        <div class="cover-fade"></div>
+      </div>
+      <div class="card hero-stats">
+        <div class="mini-stat"><span>Hz Tela</span><strong id="m-hz">--</strong></div>
+        <div class="mini-stat"><span>Ping</span><strong id="m-ping">-- ms</strong></div>
+        <div class="mini-stat"><span>Temp</span><strong id="m-temp">34°C</strong></div>
+        <div class="mini-stat"><span>RAM Livre</span><strong id="m-ram">3.2 GB</strong></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Perfis por Jogo</h2>
+          <button class="btn-outline sm" id="btn-add-game">+ Jogo</button>
+        </div>
+        <div id="games-list" class="games-list"></div>
+      </div>
+
+      <div class="card" id="active-profile-card">
+        <div class="card-head">
+          <h3 id="profile-title">Perfil: Free Fire MAX</h3>
+          <span class="badge-cyan" id="profile-badge">Ativo</span>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Resolução do Clipe</span>
+            <select id="gp-res">
+              <option value="720p">720p HD</option>
+              <option value="1080p" selected>1080p Full HD</option>
+              <option value="1440p">1440p 2K</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>FPS do Clipe</span>
+            <select id="gp-fps">
+              <option value="30">30 FPS</option>
+              <option value="60" selected>60 FPS</option>
+              <option value="120">120 FPS (ProMotion)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Nível do Booster</span>
+            <select id="gp-boost">
+              <option value="leve">Leve (Bateria)</option>
+              <option value="equilibrado" selected>Equilibrado</option>
+              <option value="turbo">Turbo (Máximo)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Duração do Clipe</span>
+            <select id="gp-dur">
+              <option value="15">15 seg</option>
+              <option value="30" selected>30 seg</option>
+              <option value="45">45 seg</option>
+              <option value="60">60 seg</option>
+              <option value="120">120 seg</option>
+            </select>
+          </label>
+        </div>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <div>
+              <strong>Modo Tela Esticada (No Editor / Export)</strong>
+              <span>No iOS não é permitido esticar outros apps; aplica a proporção esticada nos clipes exportados.</span>
+            </div>
+            <input type="checkbox" id="gp-stretched" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Áudio Interno + Microfone</strong>
+              <span>Desligado = grava só o som do jogo (mais limpo)</span>
+            </div>
+            <input type="checkbox" id="gp-mic" />
+          </label>
+        </div>
+        <button class="btn-primary full" id="btn-launch-profile" style="margin-top:12px;">⚡ Aplicar Perfil &amp; Armar Clipador</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Configurações de Criadores</h3>
+          <span class="badge-muted">1 Toque</span>
+        </div>
+        <div class="presets-row" id="creator-presets">
+          <button class="preset-card" data-preset="comp">
+            <strong>Competitivo Clean</strong>
+            <span>1080p • 60 FPS • 30s • Só jogo</span>
+          </button>
+          <button class="preset-card" data-preset="tiktok">
+            <strong>Highlights 9:16</strong>
+            <span>1080p • 60 FPS • 15s • Tela esticada</span>
+          </button>
+          <button class="preset-card" data-preset="leve">
+            <strong>Celular Frio</strong>
+            <span>720p • 30 FPS • 30s • Booster leve</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: MODO CLIPE -->
+    <section id="tab-clip" class="tab-panel">
+      <div class="card hero-clip">
+        <div class="clip-panel-art" id="clip-panel-art" role="button" tabindex="0" title="Toque para salvar clipe agora">
+          <img src="assets/clip-panel.png" alt="Painel de Clipar" />
+          <span class="panel-ring-time" id="panel-art-sec">30s</span>
+        </div>
+        <div class="hero-flex">
+          <div>
+            <span class="eyebrow">MODO CLIPE RETROATIVO</span>
+            <h2 id="clip-hero-title">Buffer de 30s armado</h2>
+            <p class="muted">Toque na bolha flutuante para salvar os últimos segundos sem precisar gravar o tempo todo.</p>
+          </div>
+          <div class="ring">
+            <svg viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="34" class="r-bg"></circle>
+              <circle cx="40" cy="40" r="34" class="r-fg" id="clip-ring"></circle>
+            </svg>
+            <div class="r-txt"><strong id="ring-sec">30s</strong><span>retro</span></div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-secondary" id="btn-toggle-buffer">Pausar / Retomar</button>
+          <button class="btn-primary" id="btn-save-clip">● Salvar Clipe</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Duração Retroativa</h3>
+          <span class="badge-cyan" id="dur-label">30 seg</span>
+        </div>
+        <div class="pills" id="dur-pills">
+          <button data-sec="15">15s</button>
+          <button data-sec="30" class="active">30s</button>
+          <button data-sec="45">45s</button>
+          <button data-sec="60">60s</button>
+          <button data-sec="120">120s</button>
+        </div>
+        <input type="range" id="dur-slider" min="5" max="120" step="5" value="30" class="slider" />
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Áudio da Gravação</h3>
+        </div>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <div>
+              <strong>Som Interno do Jogo</strong>
+              <span>Recomendado manter ligado</span>
+            </div>
+            <input type="checkbox" id="aud-game" checked />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Microfone (Minha Voz)</strong>
+              <span>Canal separado (.audioMic no iOS)</span>
+            </div>
+            <input type="checkbox" id="aud-mic" />
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Clipes Salvos (<span id="clips-count">0</span>)</h3>
+          <button class="link-danger" id="btn-clear-clips">Limpar</button>
+        </div>
+        <div id="clips-list" class="clips-list"></div>
+      </div>
+    </section>
+
+    <!-- ABA 3: EDITOR -->
+    <section id="tab-editor" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Editor de Clipes</h2>
+          <span class="badge-cyan" id="ed-ratio-label">9:16</span>
+        </div>
+        <div class="editor-preview-wrap">
+          <div id="editor-stage" class="editor-stage ratio-9-16">
+            <div class="ed-sim-bg" id="ed-sim-bg">
+              <div class="ed-crosshair"></div>
+              <div class="ed-caption" id="ed-caption-out">HIGHLIGHT</div>
+            </div>
+          </div>
+        </div>
+        <div class="pills" id="ratio-pills" style="margin-top:12px;">
+          <button data-ratio="9-16" class="active">9:16 TikTok/Shorts</button>
+          <button data-ratio="16-9">16:9 YouTube</button>
+          <button data-ratio="1-1">1:1 Feed</button>
+        </div>
+        <div class="toggle-list" style="margin-bottom:10px;">
+          <label class="toggle-item">
+            <div>
+              <strong>Aplicar Tela Esticada no Export</strong>
+              <span>Preenchimento amplo estilo mobilador</span>
+            </div>
+            <input type="checkbox" id="ed-stretch" />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Texto na tela</span>
+            <input type="text" id="ed-caption-in" value="HIGHLIGHT" maxlength="24" />
+          </label>
+          <label class="field">
+            <span>Corte: <strong id="ed-trim-label">0s → 30s</strong></span>
+            <input type="range" id="ed-trim" min="5" max="120" value="30" class="slider" />
+          </label>
+          <label class="field">
+            <span>Brilho: <strong id="ed-bri-val">100%</strong></span>
+            <input type="range" id="ed-bri" min="60" max="150" value="100" class="slider" />
+          </label>
+          <label class="field">
+            <span>Contraste: <strong id="ed-con-val">110%</strong></span>
+            <input type="range" id="ed-con" min="60" max="160" value="110" class="slider" />
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn-secondary" id="btn-merge-clip">Juntar Clipes (<span id="merge-count">0</span>)</button>
+          <button class="btn-primary" id="btn-export-clip">Exportar Clipe</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: BOOSTER -->
+    <section id="tab-booster" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Game Booster</h2>
+          <button class="btn-primary sm" id="btn-run-boost">🚀 Otimizar Agora</button>
+        </div>
+        <div class="metrics-2">
+          <div class="m-box"><span>RAM Disponível</span><strong id="b-ram">3.2 GB</strong><small>Pronto para jogar</small></div>
+          <div class="m-box"><span>Temperatura</span><strong id="b-temp">34°C</strong><small>Normal</small></div>
+          <div class="m-box"><span>Taxa de Tela (Real)</span><strong id="b-hz">-- Hz</strong><small id="b-hz-sub">Medindo...</small></div>
+          <div class="m-box"><span>Ping (Real)</span><strong id="b-ping">-- ms</strong><small id="b-ping-sub">Testar abaixo</small></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-secondary" id="btn-measure-hz">Medir Hz</button>
+          <button class="btn-secondary" id="btn-test-ping">Testar Ping</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Apps Protegidos (Não fechar)</h3>
+          <span class="badge-muted">Whitelist</span>
+        </div>
+        <div id="protected-list" class="toggle-list"></div>
+      </div>
+    </section>
+
+    <!-- ABA 6: IMAGEM & QUALIDADE (REALCE VERMELHO + SEM LAG) -->
+    <section id="tab-color" class="tab-panel">
+      <div class="card hero-clip">
+        <div class="card-head">
+          <h2>Realce de Cor &amp; Capa Vermelho</h2>
+          <span class="badge-cyan" id="color-preset-badge">Capa Vermelho</span>
+        </div>
+        <div class="color-preview-wrap">
+          <img id="color-preview-img" src="assets/capa-preview.png" alt="Prévia do realce de dano vermelho" />
+          <span class="preview-tag">AO VIVO</span>
+        </div>
+        <div class="pills" id="color-presets" style="margin-top:12px;">
+          <button data-cp="normal">Normal</button>
+          <button data-cp="capa" class="active">Capa Vermelho</button>
+          <button data-cp="cinema">Cinema</button>
+          <button data-cp="noite">Brilho Noite</button>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Saturação (Vermelho): <strong id="cg-sat-val">165%</strong></span>
+            <input type="range" id="cg-sat" min="100" max="230" value="165" class="slider" />
+          </label>
+          <label class="field">
+            <span>Brilho: <strong id="cg-bri-val">112%</strong></span>
+            <input type="range" id="cg-bri" min="70" max="150" value="112" class="slider" />
+          </label>
+          <label class="field">
+            <span>Contraste: <strong id="cg-con-val">122%</strong></span>
+            <input type="range" id="cg-con" min="70" max="165" value="122" class="slider" />
+          </label>
+          <label class="field">
+            <span>Matiz Quente: <strong id="cg-warm-val">+4</strong></span>
+            <input type="range" id="cg-warm" min="-15" max="15" value="4" class="slider" />
+          </label>
+        </div>
+        <button class="btn-primary full" id="btn-apply-color">Aplicar nos Clipes &amp; Editor</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Qualidade Máxima Sem Lag</h3>
+          <span class="badge-muted">Zero Drop</span>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Codec de Gravação</span>
+            <select id="q-codec">
+              <option value="HEVC" selected>HEVC H.265 (Mais leve)</option>
+              <option value="H264">H.264 (Clássico)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Bitrate de Vídeo</span>
+            <select id="q-bitrate">
+              <option value="8">8 Mbps (Leve)</option>
+              <option value="12" selected>12 Mbps (Ótimo)</option>
+              <option value="18">18 Mbps (Alta)</option>
+              <option value="24">24 Mbps (Ultra)</option>
+            </select>
+          </label>
+        </div>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <div>
+              <strong>Aceleração por Hardware (VideoToolbox)</strong>
+              <span>Usa o chip do iPhone para gravar liso sem travar o Free Fire</span>
+            </div>
+            <input type="checkbox" id="q-hw" checked />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Buffer Zero-Lag</strong>
+              <span>Mantém uso mínimo de memória RAM durante partidas longas</span>
+            </div>
+            <input type="checkbox" id="q-zerolag" checked />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 5: ENGINE iOS & HUD -->
+    <section id="tab-engine" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Engine &amp; Ativação iOS</h2>
+          <span class="badge-cyan">Sem Root / Sem PC</span>
+        </div>
+        <div class="note-box">
+          No Android, o motor usa <strong>Depuração Sem Fio</strong> para alterar resolução global e fechar apps. No <strong>iPhone (iOS)</strong>, o equivalente oficial e seguro usa:
+        </div>
+        <ol class="steps">
+          <li><strong>ReplayKit Broadcast Extension</strong> para manter o buffer retroativo ativo enquanto você joga.</li>
+          <li><strong>App Intent (“Salvar Clipe”)</strong> vinculado ao <strong>AssistiveTouch</strong> (bolha flutuante), <strong>Toque Atrás</strong> ou <strong>Botão de Ação</strong>.</li>
+          <li><strong>Editor interno</strong> para aplicar 9:16 / 16:9 / 1:1 e <strong>Tela Esticada</strong> no vídeo exportado (o iOS bloqueia esticar a tela de outro app).</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Personalizar Painel Flutuante (HUD)</h3>
+        </div>
+        <label class="field">
+          <span>Tamanho do painel: <strong id="hud-size-val">210 px</strong></span>
+          <input type="range" id="hud-size" min="140" max="280" value="210" class="slider" />
+        </label>
+        <label class="field" style="margin-top:10px;">
+          <span>Opacidade: <strong id="hud-op-val">92%</strong></span>
+          <input type="range" id="hud-op" min="40" max="100" value="92" class="slider" />
+        </label>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <div>
+              <strong>Grudar nas bordas (Snap)</strong>
+              <span>Alinha a bolha automaticamente na lateral</span>
+            </div>
+            <input type="checkbox" id="hud-snap" checked />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Ocultar painel no clipe</strong>
+              <span>Esconde o painel flutuante automaticamente ao clipar para o vídeo sair limpo</span>
+            </div>
+            <input type="checkbox" id="hud-hide-in-clip" checked />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Mostrar FPS/Temp no mini-painel</strong>
+              <span>Exibe telemetria ao tocar na bolha</span>
+            </div>
+            <input type="checkbox" id="hud-stats" checked />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bolha Flutuante + Mini Painel HUD -->
+  <div id="hud-bubble" class="hud-bubble hud-bubble-img" role="button" tabindex="0" aria-label="Painel flutuante para clipar. Arraste para mover ou toque para abrir atalhos.">
+    <img src="assets/clip-panel.png" alt="Clipar" />
+    <span id="hud-bubble-sec">30s</span>
+  </div>
+
+  <div id="hud-drawer" class="hud-drawer hidden" role="dialog" aria-label="Painel rápido HUD">
+    <div class="hd-stats" id="hd-stats">
+      <span>FPS <strong id="hd-fps">60</strong></span>
+      <span>PING <strong id="hd-ping">--</strong></span>
+      <span>TEMP <strong id="hd-temp">34°C</strong></span>
+      <span>RAM <strong id="hd-ram">3.2G</strong></span>
+    </div>
+    <div class="hd-actions">
+      <button id="hd-clip" class="hd-btn primary">● Clipar</button>
+      <button id="hd-mic" class="hd-btn">🎤 Mic</button>
+      <button id="hd-bright" class="hd-btn">☀ Brilho</button>
+      <button id="hd-dnd" class="hd-btn">🌙 DND</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <nav class="bottom-nav">
+    <button data-tab="tab-games" class="nav active">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 12h4M9 10v4M15.5 11h.01M18 13h.01"/></svg>
+      <small>Jogos</small>
+    </button>
+    <button data-tab="tab-clip" class="nav">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+      <small>Clipe</small>
+    </button>
+    <button data-tab="tab-editor" class="nav">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12"/></svg>
+      <small>Editor</small>
+    </button>
+    <button data-tab="tab-color" class="nav">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 8l6 4-6 4"/></svg>
+      <small>Imagem</small>
+    </button>
+    <button data-tab="tab-booster" class="nav">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      <small>Booster</small>
+    </button>
+    <button data-tab="tab-engine" class="nav">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"/></svg>
+      <small>Engine</small>
+    </button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>

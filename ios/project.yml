@@ -1,0 +1,47 @@
+name: ClipZone
+options:
+  bundleIdPrefix: com.clipzone
+  deploymentTarget:
+    iOS: "16.0"
+
+targets:
+  ClipZone:
+    type: application
+    platform: iOS
+    sources:
+      - ClipZone
+    info:
+      path: ClipZone/Info.plist
+      properties:
+        CFBundleDisplayName: iOS Clipper
+        NSPhotoLibraryAddUsageDescription: Salva seus clipes na Galeria do iPhone.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    entitlements:
+      path: ClipZone/ClipZone.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.clipzone.shared
+    dependencies:
+      - target: ClipZoneBroadcastExtension
+
+  ClipZoneBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ClipZoneBroadcastExtension
+    info:
+      path: ClipZoneBroadcastExtension/Info.plist
+      properties:
+        CFBundleDisplayName: ClipZone Gravador
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+        NSPhotoLibraryAddUsageDescription: Exporta seus clipes retroativos para a Galeria.
+    entitlements:
+      path: ClipZoneBroadcastExtension/ClipZoneBroadcastExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.clipzone.shared

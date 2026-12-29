@@ -1,0 +1,16 @@
+{
+  "name": "iOS Clipper — Clipador Profissional",
+  "short_name": "iOS Clipper",
+  "description": "Clipador retroativo com painel flutuante HUD, perfis por jogo, booster, editor 9:16/16:9/1:1 e engine iOS.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#040308",
+  "theme_color": "#a855f7",
+  "icons": [
+    {
+      "src": "assets/cover.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg"
+    }
+  ]
+}
