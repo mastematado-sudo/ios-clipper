@@ -257,19 +257,39 @@ struct ClipTabView: View {
                     .buttonStyle(.plain)
 
                     VStack(spacing: 10) {
+                        ZStack {
+                            HStack {
+                                Image(systemName: "record.circle.fill")
+                                Text("Ativar Gravador do iPhone (ReplayKit)")
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(LinearGradient(colors: [neonPurple, Color.purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12))
+
+                            BroadcastPickerView()
+                                .frame(maxWidth: .infinity, maxHeight: 46)
+                                .opacity(0.02)
+                        }
+
                         Button {
                             store.toggleRealScreenRecording()
                         } label: {
                             Label(
-                                store.isRecordingScreen ? "Parar & Salvar na Galeria" : "Gravar Tela Agora (Salva em Fotos)",
-                                systemImage: store.isRecordingScreen ? "stop.circle.fill" : "record.circle.fill"
+                                store.isRecordingScreen ? "Parar & Salvar na Galeria" : "Gravação Rápida (No App)",
+                                systemImage: store.isRecordingScreen ? "stop.circle.fill" : "video.fill"
                             )
-                            .font(.subheadline.bold())
+                            .font(.caption.bold())
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 8)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.bordered)
                         .tint(store.isRecordingScreen ? .red : neonPurple)
+
+                        Text("Toque em 'Ativar Gravador do iPhone' → selecione 'ClipZone Gravador' → Iniciar Transmissão. Depois aperte \(store.activeGame.clipDuration)s (ou use AssistiveTouch/Toque Atrás) para salvar os últimos \(store.activeGame.clipDuration) segundos na Galeria!")
+                            .font(.caption2)
+                            .foregroundColor(.gray)
 
                         Toggle("Som Interno do Jogo", isOn: $store.captureGameAudio).tint(neonPurple)
                         Toggle("Microfone (Minha Voz)", isOn: $store.captureMicAudio).tint(neonPurple)
