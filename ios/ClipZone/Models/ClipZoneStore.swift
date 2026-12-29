@@ -1,4 +1,7 @@
 import Foundation
+import ReplayKit
+import Photos
+import SwiftUI
 
 struct GameProfile: Identifiable, Codable, Equatable {
     let id: UUID
@@ -44,8 +47,21 @@ final class ClipZoneStore: ObservableObject {
     @Published var showFloatingBubble: Bool = true
     @Published var hidePanelInClip: Bool = true
     @Published var hudSnap: Bool = true
-    @Published var hudSize: CGFloat = 58
-    @Published var hudOpacity: Double = 0.92
+    @Published var hudSize: CGFloat = 200
+    @Published var hudOpacity: Double = 0.96
+    @Published var isRecordingScreen: Bool = false
+
+    // Aba Imagem (Realce Vermelho + Qualidade)
+    @Published var colorPreset: String = "capa"
+    @Published var saturation: Double = 1.65
+    @Published var brightness: Double = 0.08
+    @Published var contrast: Double = 1.22
+    @Published var warmth: Double = 4
+    @Published var codec: String = "HEVC"
+    @Published var bitrateMbps: Int = 12
+    @Published var hardwareAccel: Bool = true
+    @Published var zeroLagBuffer: Bool = true
+
     @Published var clips: [ClipItem] = []
     @Published var protectedApps: [ProtectedApp] = [
         ProtectedApp(id: "wa", name: "WhatsApp", detail: "Manter notificações/áudio", isProtected: true),
@@ -66,6 +82,21 @@ final class ClipZoneStore: ObservableObject {
         syncToSharedDefaults()
     }
 
+    func showToast(_ message: String) {
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                self.toastMessage = message
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                if self.toastMessage == message {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        self.toastMessage = nil
+                    }
+                }
+            }
+        }
+    }
+
     func syncToSharedDefaults() {
         guard let defaults = UserDefaults(suiteName: Self.appGroupID) else { return }
         let g = activeGame
@@ -75,12 +106,73 @@ final class ClipZoneStore: ObservableObject {
         defaults.set(captureGameAudio, forKey: "captureGameAudio")
         defaults.set(captureMicAudio || g.includeMic, forKey: "captureMicAudio")
         defaults.set(hidePanelInClip, forKey: "hidePanelInClip")
+        defaults.set(codec, forKey: "clipCodec")
+        defaults.set(bitrateMbps, forKey: "clipBitrateMbps")
+    }
+
+    func toggleRealScreenRecording() {
+        let recorder = RPScreenRecorder.shared()
+        if recorder.isRecording {
+            let outputURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("iosclipper_\(Int(Date().timeIntervalSince1970)).mp4")
+            recorder.stopRecording(withOutput: outputURL) { [weak self] error in
+                DispatchQueue.main.async {
+                    self?.isRecordingScreen = false
+                }
+                if let error = error {
+                    self?.showToast("Erro ao salvar: \(error.localizedDescription)")
+                    return
+                }
+                PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+                    guard status == .authorized || status == .limited else {
+                        self?.showToast("Permita acesso às Fotos para salvar!")
+                        return
+                    }
+                    PHPhotoLibrary.shared().performChanges({
+                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: outputURL)
+                    }) { success, _ in
+                        if success {
+                            self?.recordClipMetadata()
+                            self?.showToast("✓ Vídeo salvo na Galeria (Fotos)!")
+                        } else {
+                            self?.showToast("Falha ao salvar na Galeria.")
+                        }
+                    }
+                }
+            }
+        } else {
+            guard recorder.isAvailable else {
+                showToast("Gravador indisponível neste dispositivo.")
+                return
+            }
+            recorder.isMicrophoneEnabled = captureMicAudio || activeGame.includeMic
+            recorder.startRecording { [weak self] error in
+                DispatchQueue.main.async {
+                    if let error = error {
+                        self?.showToast("Erro ao iniciar: \(error.localizedDescription)")
+                    } else {
+                        self?.isRecordingScreen = true
+                        self?.showToast("● Gravando tela! Toque de novo p/ salvar.")
+                    }
+                }
+            }
+        }
     }
 
     func saveInstantClip() {
         if let defaults = UserDefaults(suiteName: Self.appGroupID) {
             defaults.set(Date().timeIntervalSince1970, forKey: "saveClipRequestedAt")
         }
+        if RPScreenRecorder.shared().isRecording {
+            toggleRealScreenRecording()
+            return
+        }
+        recordClipMetadata()
+        let g = activeGame
+        showToast("● Clipe de \(g.clipDuration)s registrado!")
+    }
+
+    private func recordClipMetadata() {
         let g = activeGame
         let fmt = DateFormatter()
         fmt.dateFormat = "HH:mm:ss"
@@ -94,7 +186,8 @@ final class ClipZoneStore: ObservableObject {
             stretched: g.stretchedExport,
             createdAt: Date()
         )
-        clips.insert(item, at: 0)
-        toastMessage = "● Últimos \(g.clipDuration)s salvos!"
+        DispatchQueue.main.async {
+            self.clips.insert(item, at: 0)
+        }
     }
 }
