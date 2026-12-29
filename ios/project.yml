@@ -38,6 +38,10 @@ targets:
     platform: iOS
     sources:
       - ClipZoneBroadcastExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.clipzone.app.BroadcastExtension
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     info:
       path: ClipZoneBroadcastExtension/Info.plist
       properties:
