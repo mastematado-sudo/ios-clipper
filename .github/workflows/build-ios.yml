@@ -41,11 +41,13 @@ jobs:
           zip -r ../ClipZone-Full.ipa Payload
           rm -rf Payload
 
-          # 2) Versão compatível com ESign (remove PlugIns/.appex e App Group que bloqueiam certs enterprise)
+          # 2) Versão limpa e compatível com ESign (sem PlugIns, sem assinatura antiga, sem App Group)
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
           rm -rf Payload/ClipZone.app/PlugIns
           rm -rf Payload/ClipZone.app/Watch
+          rm -f Payload/ClipZone.app/embedded.mobileprovision
+          codesign --remove-signature Payload/ClipZone.app || true
           zip -r ../ClipZone-ESign.ipa Payload
           rm -rf Payload
 

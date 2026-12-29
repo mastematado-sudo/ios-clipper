@@ -26,11 +26,6 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-    entitlements:
-      path: ClipZone/ClipZone.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.clipzone.shared
     dependencies:
       - target: ClipZoneBroadcastExtension
 
