@@ -32,17 +32,29 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             clean build
 
-      - name: Package ClipZone.ipa
+      - name: Package ClipZone-Full.ipa & ClipZone-ESign.ipa
         working-directory: ios
         run: |
+          # 1) Versão completa (com Broadcast Extension - para Xcode/AltStore/Dev pago)
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
-          zip -r ../ClipZone.ipa Payload
+          zip -r ../ClipZone-Full.ipa Payload
           rm -rf Payload
-          ls -lh ../ClipZone.ipa
 
-      - name: Upload ClipZone.ipa artifact
+          # 2) Versão compatível com ESign (remove PlugIns/.appex e App Group que bloqueiam certs enterprise)
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
+          rm -rf Payload/ClipZone.app/PlugIns
+          rm -rf Payload/ClipZone.app/Watch
+          zip -r ../ClipZone-ESign.ipa Payload
+          rm -rf Payload
+
+          ls -lh ../*.ipa
+
+      - name: Upload IPAs
         uses: actions/upload-artifact@v4
         with:
-          name: ClipZone-ipa
-          path: ClipZone.ipa
+          name: iOS-Clipper-IPAs
+          path: |
+            ClipZone-ESign.ipa
+            ClipZone-Full.ipa

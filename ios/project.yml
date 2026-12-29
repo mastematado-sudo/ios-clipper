@@ -10,10 +10,18 @@ targets:
     platform: iOS
     sources:
       - ClipZone
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.clipzone.app
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     info:
       path: ClipZone/Info.plist
       properties:
         CFBundleDisplayName: iOS Clipper
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
         NSPhotoLibraryAddUsageDescription: Salva seus clipes na Galeria do iPhone.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
