@@ -31,6 +31,9 @@ targets:
         NSPhotoLibraryAddUsageDescription: Salva seus clipes na Galeria do iPhone.
         NSPhotoLibraryUsageDescription: Acessa a Galeria para salvar e organizar seus clipes.
         NSMicrophoneUsageDescription: Grava sua voz junto com os clipes quando o microfone estiver ativado.
+        UIBackgroundModes:
+          - audio
+          - processing
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
