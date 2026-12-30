@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main, master ]
 
+permissions:
+  contents: write
+
 jobs:
   build-ipa:
     runs-on: macos-15-intel
@@ -35,13 +38,13 @@ jobs:
       - name: Package ClipZone-Full.ipa & ClipZone-ESign.ipa
         working-directory: ios
         run: |
-          # 1) Versão completa (com Broadcast Extension - para Xcode/AltStore/Dev pago)
+          # 1) Versão completa (com Broadcast Extension - para AltStore/SideStore/Sideloadly/Xcode)
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
           zip -r ../ClipZone-Full.ipa Payload
           rm -rf Payload
 
-          # 2) Versão limpa e compatível com ESign (sem PlugIns, sem assinatura antiga, sem App Group)
+          # 2) Versão limpa para ESign (sem PlugIns, sem assinatura antiga)
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
           rm -rf Payload/ClipZone.app/PlugIns
@@ -53,7 +56,20 @@ jobs:
 
           ls -lh ../*.ipa
 
-      - name: Upload IPAs
+      - name: Publish IPAs to GitHub Releases (direct download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest ClipZone-Full.ipa ClipZone-ESign.ipa --clobber
+          else
+            gh release create latest ClipZone-Full.ipa ClipZone-ESign.ipa \
+              --title "iOS Clipper (Latest Build)" \
+              --notes "Download direto dos arquivos .ipa (ClipZone-Full.ipa para AltStore/SideStore/Sideloadly e ClipZone-ESign.ipa para ESign)."
+          fi
+
+      - name: Upload IPAs as Artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: iOS-Clipper-IPAs
