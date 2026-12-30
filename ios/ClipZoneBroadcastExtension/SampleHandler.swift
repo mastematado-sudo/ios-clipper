@@ -1,6 +1,7 @@
 import ReplayKit
 import AVFoundation
 import Photos
+import UserNotifications
 
 /// Extensão ReplayKit do iOS Clipper:
 /// Mantém um buffer circular de segmentos de 5s e, quando o usuário aciona
@@ -208,11 +209,27 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 PHPhotoLibrary.shared().performChanges({
                     PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: outURL)
-                }) { _, _ in
+                }) { [weak self] success, _ in
                     try? FileManager.default.removeItem(at: outURL)
+                    if success {
+                        self?.notifySaved(seconds: Int(cursor.seconds.rounded()))
+                    }
                     completion()
                 }
             }
         }
+    }
+
+    private func notifySaved(seconds: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "iOS Clipper"
+        content.body = "✓ Últimos \(seconds)s salvos na Galeria! Continua gravando."
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "clip_saved_\(Int(Date().timeIntervalSince1970))",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
     }
 }
