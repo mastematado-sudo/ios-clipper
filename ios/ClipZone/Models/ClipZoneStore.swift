@@ -1,7 +1,10 @@
 import Foundation
+import Combine
 import ReplayKit
 import Photos
 import SwiftUI
+import UIKit
+import UserNotifications
 
 struct GameProfile: Identifiable, Codable, Equatable {
     let id: UUID
@@ -49,7 +52,13 @@ final class ClipZoneStore: ObservableObject {
     @Published var hudSnap: Bool = true
     @Published var hudSize: CGFloat = 200
     @Published var hudOpacity: Double = 0.96
+    @Published var pipAutoStartEnabled: Bool = true
+    @Published var volumeDoubleTapEnabled: Bool = true
     @Published var isRecordingScreen: Bool = false
+
+    let pipService = FloatingPiPService()
+    private let volumeMonitor = VolumeDoubleTapMonitor()
+    private var cancellables = Set<AnyCancellable>()
 
     // Aba Imagem (Realce Vermelho + Qualidade)
     @Published var colorPreset: String = "capa"
@@ -80,6 +89,25 @@ final class ClipZoneStore: ObservableObject {
 
     init() {
         syncToSharedDefaults()
+        pipService.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+        pipService.onClipTriggered = { [weak self] in
+            self?.triggerInstantClipFromExternal(sourceLabel: "Painel Flutuante")
+        }
+        volumeMonitor.onDoubleVolumeUp = { [weak self] in
+            self?.triggerInstantClipFromExternal(sourceLabel: "2x Volume +")
+        }
+        pipService.updateDuration(activeGame.clipDuration)
+        if pipAutoStartEnabled {
+            pipService.prepareForBackgroundAutoPiP()
+        }
+        if volumeDoubleTapEnabled {
+            volumeMonitor.start(keepAliveInBackground: true)
+        }
     }
 
     func showToast(_ message: String) {
@@ -108,6 +136,43 @@ final class ClipZoneStore: ObservableObject {
         defaults.set(hidePanelInClip, forKey: "hidePanelInClip")
         defaults.set(codec, forKey: "clipCodec")
         defaults.set(bitrateMbps, forKey: "clipBitrateMbps")
+        pipService.updateDuration(g.clipDuration)
+    }
+
+    func setVolumeDoubleTap(enabled: Bool) {
+        volumeDoubleTapEnabled = enabled
+        if enabled {
+            volumeMonitor.start(keepAliveInBackground: true)
+            showToast("✓ 2x Aumentar Volume (+) ativado!")
+        } else {
+            volumeMonitor.stop()
+            if !pipAutoStartEnabled && !pipService.isActive {
+                BackgroundAudioKeepAlive.shared.stop()
+            }
+            showToast("2x Aumentar Volume (+) desativado.")
+        }
+    }
+
+    func setPiPAutoStart(enabled: Bool) {
+        pipAutoStartEnabled = enabled
+        pipService.updateAutoStart(enabled)
+        if enabled {
+            pipService.prepareForBackgroundAutoPiP()
+        } else if !volumeDoubleTapEnabled && !pipService.isActive {
+            BackgroundAudioKeepAlive.shared.stop()
+        }
+    }
+
+    func toggleFloatingOverlayAcrossApps() {
+        if pipService.isActive {
+            pipService.stopPiP()
+            showToast("Painel flutuante fora do app fechado.")
+        } else if pipService.isSupported {
+            pipService.startPiP()
+            showToast("✓ Painel flutuante ativo! Pode abrir o jogo.")
+        } else {
+            showToast("Picture-in-Picture não suportado neste aparelho.")
+        }
     }
 
     func toggleRealScreenRecording() {
@@ -166,8 +231,26 @@ final class ClipZoneStore: ObservableObject {
             defaults.set(Date().timeIntervalSince1970, forKey: "saveClipRequestedAt")
         }
         recordClipMetadata()
+        pipService.flashSavedStatus()
         let g = activeGame
         showToast("● Últimos \(g.clipDuration)s salvos (continua gravando)!")
+    }
+
+    func triggerInstantClipFromExternal(sourceLabel: String) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        saveInstantClip()
+
+        if UIApplication.shared.applicationState != .active {
+            let content = UNMutableNotificationContent()
+            content.title = "ClipZone (\(sourceLabel))"
+            content.body = "Clipe de \(activeGame.clipDuration)s solicitado! Exportando em segundo plano..."
+            let req = UNNotificationRequest(
+                identifier: "clip_trigger_\(Int(Date().timeIntervalSince1970))",
+                content: content,
+                trigger: nil
+            )
+            UNUserNotificationCenter.current().add(req)
+        }
     }
 
     private func recordClipMetadata() {

@@ -13,11 +13,16 @@ struct ContentView: View {
     @State private var dragStart = CGSize.zero
     @State private var isDragging = false
     @State private var panelHiddenMomentarily = false
-    @State private var volumeMonitor = VolumeDoubleTapMonitor()
 
     var body: some View {
         ZStack {
             deepBg.ignoresSafeArea()
+
+            // Camada hospedeira para o painel flutuante Picture-in-Picture (sobre outros apps)
+            PiPHostLayerView(sampleLayer: store.pipService.sampleLayer)
+                .frame(width: 240, height: 110)
+                .opacity(0.01)
+                .allowsHitTesting(false)
 
             TabView(selection: $tab) {
                 GamesView()
@@ -93,16 +98,6 @@ struct ContentView: View {
                 }
                 .allowsHitTesting(false)
             }
-        }
-        .onAppear {
-            volumeMonitor.onDoubleVolumeUp = {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                store.saveInstantClip()
-            }
-            volumeMonitor.start()
-        }
-        .onDisappear {
-            volumeMonitor.stop()
         }
     }
 
@@ -283,6 +278,20 @@ struct ClipTabView: View {
                                 .frame(maxWidth: .infinity, maxHeight: 46)
                                 .opacity(0.02)
                         }
+
+                        Button {
+                            store.toggleFloatingOverlayAcrossApps()
+                        } label: {
+                            Label(
+                                store.pipService.isActive ? "Fechar Painel Flutuante (Fora do App)" : "Abrir Painel Flutuante (Sobre Jogos)",
+                                systemImage: store.pipService.isActive ? "pip.exit" : "pip.enter"
+                            )
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.pipService.isActive ? .orange : neonPurple)
 
                         Button {
                             store.toggleRealScreenRecording()
@@ -489,14 +498,37 @@ struct EngineView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Painel Flutuante (Fora do App)") {
-                    Text("No iOS, a Apple proíbe apps desenharem um botão customizado por cima de jogos como Free Fire. Para clipar dentro do jogo:")
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                    Text("1. Use a versão ClipZone-Full.ipa (AltStore / SideStore / Xcode) para ativar a extensão ReplayKit no Centro de Controle.")
-                        .font(.caption)
-                    Text("2. Vincule o atalho 'Salvar Clipe (ClipZone)' ao AssistiveTouch, Toque Atrás ou Botão de Ação.")
-                        .font(.caption)
+                Section("Painel Flutuante (Por Cima dos Apps)") {
+                    Button {
+                        store.toggleFloatingOverlayAcrossApps()
+                    } label: {
+                        Label(
+                            store.pipService.isActive ? "Fechar Painel Flutuante (PiP)" : "Ativar Painel Flutuante (PiP)",
+                            systemImage: store.pipService.isActive ? "pip.exit" : "pip.enter"
+                        )
+                    }
+                    .tint(neonPurple)
+
+                    Toggle("Abrir Painel ao Sair do App (Auto-PiP)", isOn: Binding(
+                        get: { store.pipAutoStartEnabled },
+                        set: { store.setPiPAutoStart(enabled: $0) }
+                    ))
+                    .tint(neonPurple)
+
+                    Text("O painel flutua por cima do Free Fire e de outros apps via Picture-in-Picture nativo do iOS. Toque no botão Play do painel flutuante para clipar os últimos \(store.activeGame.clipDuration)s.")
+                        .font(.caption2)
+                        .foregroundColor(.gray)
+                }
+                Section("Atalho no Botão de Volume") {
+                    Toggle("Apertar 2x Aumentar Volume (+) para Clipar", isOn: Binding(
+                        get: { store.volumeDoubleTapEnabled },
+                        set: { store.setVolumeDoubleTap(enabled: $0) }
+                    ))
+                    .tint(neonPurple)
+
+                    Text("Funciona dentro do app e em segundo plano enquanto o áudio estiver ativo. Mantenha o volume abaixo de 100% para o iOS detectar os 2 cliques no +.")
+                        .font(.caption2)
+                        .foregroundColor(.gray)
                 }
                 Section("Personalizar Painel Flutuante") {
                     Toggle("Mostrar Painel Flutuante", isOn: $store.showFloatingBubble).tint(neonPurple)
