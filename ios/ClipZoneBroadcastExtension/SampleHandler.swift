@@ -5,10 +5,12 @@ import UserNotifications
 
 /// Extensão ReplayKit do iOS Clipper:
 /// Mantém um buffer circular de segmentos de 5s e, quando o usuário aciona
-/// "Salvar Clipe" (30s / 45s / 60s / 120s), junta todos os segmentos recentes
-/// com AVMutableComposition em um único vídeo .mp4 na Galeria do iPhone.
+/// 2x Aumentar Volume (+) ou o comando de clipe, fecha o segmento atual,
+/// junta os últimos N segundos em .mp4 e salva direto na Galeria do iPhone
+/// sem precisar abrir o aplicativo.
 final class SampleHandler: RPBroadcastSampleHandler {
     private let groupID = "group.com.clipzone.shared"
+    private let darwinNotificationName = "com.clipzone.saveClip" as CFString
     private let segmentSeconds: TimeInterval = 5.0
     private var lastTrigger: TimeInterval = 0
     private var writer: AVAssetWriter?
@@ -30,40 +32,99 @@ final class SampleHandler: RPBroadcastSampleHandler {
         return dir
     }
 
+    private var triggerFileURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
+            .appendingPathComponent("clip_trigger.txt")
+    }
+
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         queue.sync {
             segments.removeAll()
-            lastTrigger = UserDefaults(suiteName: groupID)?.double(forKey: "saveClipRequestedAt") ?? 0
+            lastTrigger = readLatestTriggerTimestamp()
         }
+        registerDarwinObserver()
     }
 
     override func broadcastFinished() {
+        unregisterDarwinObserver()
         queue.sync {
-            closeSegment()
+            closeSegment(completion: nil)
         }
+    }
+
+    deinit {
+        unregisterDarwinObserver()
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         guard CMSampleBufferDataIsReady(sampleBuffer) else { return }
-        switch sampleBufferType {
-        case .video:
-            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-            if writer == nil { openSegment(at: pts) }
-            if let v = videoInput, v.isReadyForMoreMediaData { v.append(sampleBuffer) }
-            if Date().timeIntervalSince(segmentStart) >= segmentSeconds {
-                closeSegment()
-                pruneSegments()
+
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            switch sampleBufferType {
+            case .video:
+                let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                if self.writer == nil { self.openSegment(at: pts) }
+                if let v = self.videoInput, v.isReadyForMoreMediaData {
+                    v.append(sampleBuffer)
+                }
+                if Date().timeIntervalSince(self.segmentStart) >= self.segmentSeconds {
+                    self.closeSegment {
+                        self.pruneSegments()
+                    }
+                }
+                self.checkTriggerOnQueue()
+            case .audioApp:
+                let want = UserDefaults(suiteName: self.groupID)?.object(forKey: "captureGameAudio") as? Bool ?? true
+                if want, let a = self.audioAppInput, a.isReadyForMoreMediaData {
+                    a.append(sampleBuffer)
+                }
+            case .audioMic:
+                let want = UserDefaults(suiteName: self.groupID)?.bool(forKey: "captureMicAudio") ?? false
+                if want, let m = self.audioMicInput, m.isReadyForMoreMediaData {
+                    m.append(sampleBuffer)
+                }
+            @unknown default:
+                break
             }
-            checkTrigger()
-        case .audioApp:
-            let want = UserDefaults(suiteName: groupID)?.object(forKey: "captureGameAudio") as? Bool ?? true
-            if want, let a = audioAppInput, a.isReadyForMoreMediaData { a.append(sampleBuffer) }
-        case .audioMic:
-            let want = UserDefaults(suiteName: groupID)?.bool(forKey: "captureMicAudio") ?? false
-            if want, let m = audioMicInput, m.isReadyForMoreMediaData { m.append(sampleBuffer) }
-        @unknown default:
-            break
         }
+    }
+
+    private func registerDarwinObserver() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            center,
+            pointer,
+            { _, observer, _, _, _ in
+                guard let observer = observer else { return }
+                let handler = Unmanaged<SampleHandler>.fromOpaque(observer).takeUnretainedValue()
+                handler.queue.async {
+                    handler.handleExternalTrigger()
+                }
+            },
+            darwinNotificationName,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    private func unregisterDarwinObserver() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterRemoveObserver(center, pointer, CFNotificationName(darwinNotificationName), nil)
+    }
+
+    private func readLatestTriggerTimestamp() -> TimeInterval {
+        let defaults = UserDefaults(suiteName: groupID)
+        defaults?.synchronize()
+        var ts = defaults?.double(forKey: "saveClipRequestedAt") ?? 0
+        if let fileURL = triggerFileURL,
+           let raw = try? String(contentsOf: fileURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+           let fileTs = TimeInterval(raw) {
+            ts = max(ts, fileTs)
+        }
+        return ts
     }
 
     private func openSegment(at pts: CMTime) {
@@ -112,23 +173,34 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
     }
 
-    private func closeSegment() {
-        guard let w = writer, let url = currentURL else { return }
-        videoInput?.markAsFinished()
-        audioAppInput?.markAsFinished()
-        audioMicInput?.markAsFinished()
-        w.finishWriting { [weak self] in
-            if w.status == .completed {
-                self?.queue.async {
-                    self?.segments.append(url)
-                }
-            }
+    private func closeSegment(completion: (() -> Void)?) {
+        guard let w = writer, let url = currentURL else {
+            completion?()
+            return
         }
+        let vIn = videoInput
+        let aIn = audioAppInput
+        let mIn = audioMicInput
+
         writer = nil
         videoInput = nil
         audioAppInput = nil
         audioMicInput = nil
         currentURL = nil
+
+        vIn?.markAsFinished()
+        aIn?.markAsFinished()
+        mIn?.markAsFinished()
+
+        w.finishWriting { [weak self] in
+            guard let self = self else { completion?(); return }
+            self.queue.async {
+                if w.status == .completed {
+                    self.segments.append(url)
+                }
+                completion?()
+            }
+        }
     }
 
     private func pruneSegments() {
@@ -140,23 +212,40 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
     }
 
-    private func checkTrigger() {
-        guard !isExporting, let defaults = UserDefaults(suiteName: groupID) else { return }
-        let req = defaults.double(forKey: "saveClipRequestedAt")
+    private func checkTriggerOnQueue() {
+        guard !isExporting else { return }
+        let req = readLatestTriggerTimestamp()
         guard req > lastTrigger else { return }
         lastTrigger = req
+        exportCurrentClipOnQueue()
+    }
 
-        let targetSeconds = Double(max(10, defaults.integer(forKey: "clipDuration") > 0 ? defaults.integer(forKey: "clipDuration") : 30))
-        let countNeeded = max(1, Int(ceil(targetSeconds / segmentSeconds)))
-        let selected = Array(segments.suffix(countNeeded))
-        guard !selected.isEmpty else { return }
+    private func handleExternalTrigger() {
+        guard !isExporting else { return }
+        let req = readLatestTriggerTimestamp()
+        lastTrigger = max(lastTrigger, req)
+        exportCurrentClipOnQueue()
+    }
 
+    private func exportCurrentClipOnQueue() {
         isExporting = true
-        let urlsToMerge = selected
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.mergeAndSaveToPhotos(urls: urlsToMerge) {
-                self?.queue.async {
-                    self?.isExporting = false
+        closeSegment { [weak self] in
+            guard let self = self else { return }
+            let defaults = UserDefaults(suiteName: self.groupID)
+            let configured = defaults?.integer(forKey: "clipDuration") ?? 30
+            let targetSeconds = Double(max(10, configured > 0 ? configured : 30))
+            let countNeeded = max(1, Int(ceil(targetSeconds / self.segmentSeconds)))
+            let selected = Array(self.segments.suffix(countNeeded))
+            guard !selected.isEmpty else {
+                self.isExporting = false
+                return
+            }
+
+            DispatchQueue.global(qos: .userInitiated).async {
+                self.mergeAndSaveToPhotos(urls: selected) {
+                    self.queue.async {
+                        self.isExporting = false
+                    }
                 }
             }
         }
@@ -168,7 +257,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard let compVideo = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             completion(); return
         }
-        let compAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+        var compAudio: AVMutableCompositionTrack?
         var cursor = CMTime.zero
 
         for url in urls {
@@ -180,7 +269,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             do {
                 try compVideo.insertTimeRange(range, of: vTrack, at: cursor)
                 if let aTrack = asset.tracks(withMediaType: .audio).first {
-                    try compAudio?.insertTimeRange(range, of: aTrack, at: cursor)
+                    if compAudio == nil {
+                        compAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                    }
+                    try? compAudio?.insertTimeRange(range, of: aTrack, at: cursor)
                 }
                 cursor = CMTimeAdd(cursor, duration)
             } catch {
@@ -200,11 +292,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
         exporter.shouldOptimizeForNetworkUse = true
         exporter.exportAsynchronously {
             guard exporter.status == .completed else {
+                try? FileManager.default.removeItem(at: outURL)
                 completion(); return
             }
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
                 guard status == .authorized || status == .limited else {
                     try? FileManager.default.removeItem(at: outURL)
+                    self.notifyMessage(title: "iOS Clipper", body: "Permita acesso às Fotos para salvar o clipe direto na Galeria.")
                     completion(); return
                 }
                 PHPhotoLibrary.shared().performChanges({
@@ -213,6 +307,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     try? FileManager.default.removeItem(at: outURL)
                     if success {
                         self?.notifySaved(seconds: Int(cursor.seconds.rounded()))
+                    } else {
+                        self?.notifyMessage(title: "iOS Clipper", body: "Falha ao salvar o vídeo na Galeria.")
                     }
                     completion()
                 }
@@ -221,12 +317,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     private func notifySaved(seconds: Int) {
+        notifyMessage(title: "iOS Clipper", body: "✓ Últimos \(seconds)s salvos direto na Galeria!")
+    }
+
+    private func notifyMessage(title: String, body: String) {
         let content = UNMutableNotificationContent()
-        content.title = "iOS Clipper"
-        content.body = "✓ Últimos \(seconds)s salvos na Galeria! Continua gravando."
+        content.title = title
+        content.body = body
         content.sound = .default
         let request = UNNotificationRequest(
-            identifier: "clip_saved_\(Int(Date().timeIntervalSince1970))",
+            identifier: "clip_saved_\(Int(Date().timeIntervalSince1970 * 1000))",
             content: content,
             trigger: nil
         )

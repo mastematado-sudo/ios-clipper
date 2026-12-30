@@ -9,20 +9,10 @@ private let cardBg = Color(red: 0.08, green: 0.06, blue: 0.12)
 struct ContentView: View {
     @EnvironmentObject var store: ClipZoneStore
     @State private var tab = 0
-    @State private var bubbleOffset = CGSize(width: 72, height: 225)
-    @State private var dragStart = CGSize.zero
-    @State private var isDragging = false
-    @State private var panelHiddenMomentarily = false
 
     var body: some View {
         ZStack {
             deepBg.ignoresSafeArea()
-
-            // Camada hospedeira para o painel flutuante Picture-in-Picture (sobre outros apps)
-            PiPHostLayerView(sampleLayer: store.pipService.sampleLayer)
-                .frame(width: 240, height: 110)
-                .opacity(0.01)
-                .allowsHitTesting(false)
 
             TabView(selection: $tab) {
                 GamesView()
@@ -46,42 +36,6 @@ struct ContentView: View {
             }
             .tint(neonPurple)
 
-            // Painel Flutuante PNG Transparente (toque direto clipa e esconde se configurado)
-            if store.showFloatingBubble {
-                GeometryReader { geo in
-                    floatingPanel
-                        .opacity(panelHiddenMomentarily ? 0 : store.hudOpacity)
-                        .allowsHitTesting(!panelHiddenMomentarily)
-                        .position(
-                            x: max(store.hudSize * 0.45, min(geo.size.width - store.hudSize * 0.45, geo.size.width / 2 + bubbleOffset.width)),
-                            y: max(90, min(geo.size.height - 110, geo.size.height / 2 + bubbleOffset.height))
-                        )
-                        .gesture(
-                            DragGesture(minimumDistance: 6)
-                                .onChanged { value in
-                                    if !isDragging {
-                                        isDragging = true
-                                        dragStart = bubbleOffset
-                                    }
-                                    bubbleOffset = CGSize(
-                                        width: dragStart.width + value.translation.width,
-                                        height: dragStart.height + value.translation.height
-                                    )
-                                }
-                                .onEnded { _ in
-                                    isDragging = false
-                                    if store.hudSnap {
-                                        let margin = geo.size.width / 2 - store.hudSize / 2 - 8
-                                        let targetX: CGFloat = bubbleOffset.width < 0 ? -margin : margin
-                                        withAnimation(.spring(response: 0.3)) {
-                                            bubbleOffset.width = targetX
-                                        }
-                                    }
-                                }
-                        )
-                }
-            }
-
             // Toast
             if let msg = store.toastMessage {
                 VStack {
@@ -99,34 +53,6 @@ struct ContentView: View {
                 .allowsHitTesting(false)
             }
         }
-    }
-
-    private var floatingPanel: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            if store.hidePanelInClip {
-                panelHiddenMomentarily = true
-                store.saveInstantClip()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                    panelHiddenMomentarily = false
-                }
-            } else {
-                store.saveInstantClip()
-            }
-        } label: {
-            ZStack {
-                Image("ClipPanel")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: store.hudSize)
-                Text("\(store.activeGame.clipDuration)s")
-                    .font(.system(size: max(10, store.hudSize * 0.085), weight: .black))
-                    .foregroundColor(.white)
-                    .shadow(color: neonPurple, radius: 8)
-                    .offset(x: store.hudSize * 0.31, y: store.hudSize * 0.035)
-            }
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -280,20 +206,6 @@ struct ClipTabView: View {
                         }
 
                         Button {
-                            store.toggleFloatingOverlayAcrossApps()
-                        } label: {
-                            Label(
-                                store.pipService.isActive ? "Fechar Painel Flutuante (Fora do App)" : "Abrir Painel Flutuante (Sobre Jogos)",
-                                systemImage: store.pipService.isActive ? "pip.exit" : "pip.enter"
-                            )
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(store.pipService.isActive ? .orange : neonPurple)
-
-                        Button {
                             store.toggleRealScreenRecording()
                         } label: {
                             Label(
@@ -307,7 +219,7 @@ struct ClipTabView: View {
                         .buttonStyle(.bordered)
                         .tint(store.isRecordingScreen ? .red : neonPurple)
 
-                        Text("Toque em 'Ativar Gravador do iPhone' → selecione 'ClipZone Gravador' → Iniciar Transmissão. Depois aperte \(store.activeGame.clipDuration)s (ou use AssistiveTouch/Toque Atrás) para salvar os últimos \(store.activeGame.clipDuration) segundos na Galeria!")
+                        Text("Toque em 'Ativar Gravador do iPhone' → selecione 'ClipZone Gravador' → Iniciar Transmissão. Depois aperte 2x o botão Aumentar Volume (+) a qualquer momento (inclusive dentro do jogo) para salvar os últimos \(store.activeGame.clipDuration) segundos na Galeria!")
                             .font(.caption2)
                             .foregroundColor(.gray)
 
@@ -321,7 +233,7 @@ struct ClipTabView: View {
                         Text("Clipes Salvos (\(store.clips.count))")
                             .font(.headline.bold())
                         if store.clips.isEmpty {
-                            Text("Nenhum clipe ainda. Toque em Gravar Tela ou no painel flutuante.")
+                            Text("Nenhum clipe ainda. Ative o gravador e aperte 2x Aumentar Volume (+).")
                                 .font(.caption)
                                 .foregroundColor(.gray)
                         } else {
@@ -498,27 +410,6 @@ struct EngineView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Painel Flutuante (Por Cima dos Apps)") {
-                    Button {
-                        store.toggleFloatingOverlayAcrossApps()
-                    } label: {
-                        Label(
-                            store.pipService.isActive ? "Fechar Painel Flutuante (PiP)" : "Ativar Painel Flutuante (PiP)",
-                            systemImage: store.pipService.isActive ? "pip.exit" : "pip.enter"
-                        )
-                    }
-                    .tint(neonPurple)
-
-                    Toggle("Abrir Painel ao Sair do App (Auto-PiP)", isOn: Binding(
-                        get: { store.pipAutoStartEnabled },
-                        set: { store.setPiPAutoStart(enabled: $0) }
-                    ))
-                    .tint(neonPurple)
-
-                    Text("O painel flutua por cima do Free Fire e de outros apps via Picture-in-Picture nativo do iOS. Toque no botão Play do painel flutuante para clipar os últimos \(store.activeGame.clipDuration)s.")
-                        .font(.caption2)
-                        .foregroundColor(.gray)
-                }
                 Section("Atalho no Botão de Volume") {
                     Toggle("Apertar 2x Aumentar Volume (+) para Clipar", isOn: Binding(
                         get: { store.volumeDoubleTapEnabled },
@@ -529,19 +420,6 @@ struct EngineView: View {
                     Text("Funciona dentro do app e em segundo plano enquanto o áudio estiver ativo. Mantenha o volume abaixo de 100% para o iOS detectar os 2 cliques no +.")
                         .font(.caption2)
                         .foregroundColor(.gray)
-                }
-                Section("Personalizar Painel Flutuante") {
-                    Toggle("Mostrar Painel Flutuante", isOn: $store.showFloatingBubble).tint(neonPurple)
-                    Toggle("Ocultar painel no clipe", isOn: $store.hidePanelInClip).tint(neonPurple)
-                    Toggle("Grudar nas bordas (Snap)", isOn: $store.hudSnap).tint(neonPurple)
-                    VStack(alignment: .leading) {
-                        Text("Tamanho: \(Int(store.hudSize)) px").font(.caption)
-                        Slider(value: $store.hudSize, in: 140...280).tint(neonPurple)
-                    }
-                    VStack(alignment: .leading) {
-                        Text("Opacidade: \(Int(store.hudOpacity * 100))%").font(.caption)
-                        Slider(value: $store.hudOpacity, in: 0.4...1.0).tint(neonPurple)
-                    }
                 }
             }
             .scrollContentBackground(.hidden)

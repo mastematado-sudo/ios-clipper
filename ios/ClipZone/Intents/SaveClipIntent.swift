@@ -7,10 +7,19 @@ struct SaveClipIntent: AppIntent {
     static var openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let defaults = UserDefaults(suiteName: "group.com.clipzone.shared")
+        let groupID = "group.com.clipzone.shared"
+        let now = Date().timeIntervalSince1970
+        let defaults = UserDefaults(suiteName: groupID)
         let sec = defaults?.integer(forKey: "clipDuration") ?? 30
-        defaults?.set(Date().timeIntervalSince1970, forKey: "saveClipRequestedAt")
-        return .result(dialog: "Salvando os últimos \(sec > 0 ? sec : 30) segundos no ClipZone!")
+        defaults?.set(now, forKey: "saveClipRequestedAt")
+        defaults?.synchronize()
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+            let triggerFile = container.appendingPathComponent("clip_trigger.txt")
+            try? "\(now)".write(to: triggerFile, atomically: true, encoding: .utf8)
+        }
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterPostNotification(center, CFNotificationName("com.clipzone.saveClip" as CFString), nil, nil, true)
+        return .result(dialog: "Salvando os últimos \(sec > 0 ? sec : 30) segundos na Galeria!")
     }
 }
 

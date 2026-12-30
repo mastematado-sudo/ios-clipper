@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import ReplayKit
 import Photos
 import SwiftUI
@@ -47,18 +46,10 @@ final class ClipZoneStore: ObservableObject {
     @Published var activeGameIndex: Int = 0
     @Published var captureGameAudio: Bool = true
     @Published var captureMicAudio: Bool = false
-    @Published var showFloatingBubble: Bool = true
-    @Published var hidePanelInClip: Bool = true
-    @Published var hudSnap: Bool = true
-    @Published var hudSize: CGFloat = 200
-    @Published var hudOpacity: Double = 0.96
-    @Published var pipAutoStartEnabled: Bool = true
     @Published var volumeDoubleTapEnabled: Bool = true
     @Published var isRecordingScreen: Bool = false
 
-    let pipService = FloatingPiPService()
     private let volumeMonitor = VolumeDoubleTapMonitor()
-    private var cancellables = Set<AnyCancellable>()
 
     // Aba Imagem (Realce Vermelho + Qualidade)
     @Published var colorPreset: String = "capa"
@@ -89,21 +80,8 @@ final class ClipZoneStore: ObservableObject {
 
     init() {
         syncToSharedDefaults()
-        pipService.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.objectWillChange.send()
-            }
-            .store(in: &cancellables)
-        pipService.onClipTriggered = { [weak self] in
-            self?.triggerInstantClipFromExternal(sourceLabel: "Painel Flutuante")
-        }
         volumeMonitor.onDoubleVolumeUp = { [weak self] in
             self?.triggerInstantClipFromExternal(sourceLabel: "2x Volume +")
-        }
-        pipService.updateDuration(activeGame.clipDuration)
-        if pipAutoStartEnabled {
-            pipService.prepareForBackgroundAutoPiP()
         }
         if volumeDoubleTapEnabled {
             volumeMonitor.start(keepAliveInBackground: true)
@@ -133,10 +111,8 @@ final class ClipZoneStore: ObservableObject {
         defaults.set(g.fps, forKey: "clipFPS")
         defaults.set(captureGameAudio, forKey: "captureGameAudio")
         defaults.set(captureMicAudio || g.includeMic, forKey: "captureMicAudio")
-        defaults.set(hidePanelInClip, forKey: "hidePanelInClip")
         defaults.set(codec, forKey: "clipCodec")
         defaults.set(bitrateMbps, forKey: "clipBitrateMbps")
-        pipService.updateDuration(g.clipDuration)
     }
 
     func setVolumeDoubleTap(enabled: Bool) {
@@ -146,32 +122,8 @@ final class ClipZoneStore: ObservableObject {
             showToast("✓ 2x Aumentar Volume (+) ativado!")
         } else {
             volumeMonitor.stop()
-            if !pipAutoStartEnabled && !pipService.isActive {
-                BackgroundAudioKeepAlive.shared.stop()
-            }
-            showToast("2x Aumentar Volume (+) desativado.")
-        }
-    }
-
-    func setPiPAutoStart(enabled: Bool) {
-        pipAutoStartEnabled = enabled
-        pipService.updateAutoStart(enabled)
-        if enabled {
-            pipService.prepareForBackgroundAutoPiP()
-        } else if !volumeDoubleTapEnabled && !pipService.isActive {
             BackgroundAudioKeepAlive.shared.stop()
-        }
-    }
-
-    func toggleFloatingOverlayAcrossApps() {
-        if pipService.isActive {
-            pipService.stopPiP()
-            showToast("Painel flutuante fora do app fechado.")
-        } else if pipService.isSupported {
-            pipService.startPiP()
-            showToast("✓ Painel flutuante ativo! Pode abrir o jogo.")
-        } else {
-            showToast("Picture-in-Picture não suportado neste aparelho.")
+            showToast("2x Aumentar Volume (+) desativado.")
         }
     }
 
@@ -225,13 +177,21 @@ final class ClipZoneStore: ObservableObject {
     }
 
     func saveInstantClip() {
-        // Apenas sinaliza o timestamp para a extensão ReplayKit exportar os últimos N segundos
-        // SEM parar a gravação contínua em segundo plano!
+        // Sinaliza imediatamente a extensão ReplayKit via App Group (UserDefaults + arquivo)
+        // e Darwin Notification para exportar e salvar na Galeria sem precisar abrir o app.
+        let now = Date().timeIntervalSince1970
         if let defaults = UserDefaults(suiteName: Self.appGroupID) {
-            defaults.set(Date().timeIntervalSince1970, forKey: "saveClipRequestedAt")
+            defaults.set(now, forKey: "saveClipRequestedAt")
+            defaults.synchronize()
         }
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupID) {
+            let triggerFile = container.appendingPathComponent("clip_trigger.txt")
+            try? "\(now)".write(to: triggerFile, atomically: true, encoding: .utf8)
+        }
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterPostNotification(center, CFNotificationName("com.clipzone.saveClip" as CFString), nil, nil, true)
+
         recordClipMetadata()
-        pipService.flashSavedStatus()
         let g = activeGame
         showToast("● Últimos \(g.clipDuration)s salvos (continua gravando)!")
     }
