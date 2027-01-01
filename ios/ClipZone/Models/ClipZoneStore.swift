@@ -43,13 +43,17 @@ final class ClipZoneStore: ObservableObject {
         GameProfile(id: UUID(), name: "COD Mobile", resolution: "1080p", fps: 60, boosterLevel: "equilibrado", clipDuration: 45, stretchedExport: false, includeMic: true),
         GameProfile(id: UUID(), name: "Standoff 2", resolution: "1080p", fps: 120, boosterLevel: "turbo", clipDuration: 30, stretchedExport: true, includeMic: false)
     ]
-    @Published var activeGameIndex: Int = 0
-    @Published var captureGameAudio: Bool = true
-    @Published var captureMicAudio: Bool = false
+    @Published var activeGameIndex: Int = 0 { didSet { syncToSharedDefaults() } }
+    @Published var captureGameAudio: Bool = true { didSet { syncToSharedDefaults() } }
+    @Published var captureMicAudio: Bool = false { didSet { syncToSharedDefaults() } }
     @Published var volumeDoubleTapEnabled: Bool = true
+    @Published var acceptVolumeDownToo: Bool = false
     @Published var isRecordingScreen: Bool = false
+    @Published var isBroadcastRunning: Bool = false
+    @Published var hasBroadcastExtension: Bool = false
 
     private let volumeMonitor = VolumeDoubleTapMonitor()
+    private var broadcastPollTimer: Timer?
 
     // Aba Imagem (Realce Vermelho + Qualidade)
     @Published var colorPreset: String = "capa"
@@ -57,8 +61,8 @@ final class ClipZoneStore: ObservableObject {
     @Published var brightness: Double = 0.08
     @Published var contrast: Double = 1.22
     @Published var warmth: Double = 4
-    @Published var codec: String = "HEVC"
-    @Published var bitrateMbps: Int = 12
+    @Published var codec: String = "HEVC" { didSet { syncToSharedDefaults() } }
+    @Published var bitrateMbps: Int = 10 { didSet { syncToSharedDefaults() } }
     @Published var hardwareAccel: Bool = true
     @Published var zeroLagBuffer: Bool = true
 
@@ -79,12 +83,47 @@ final class ClipZoneStore: ObservableObject {
     }
 
     init() {
+        hasBroadcastExtension = Self.detectBroadcastExtension()
         syncToSharedDefaults()
+        volumeMonitor.acceptVolumeDownToo = acceptVolumeDownToo
         volumeMonitor.onDoubleVolumeUp = { [weak self] in
-            self?.triggerInstantClipFromExternal(sourceLabel: "2x Volume +")
+            self?.triggerInstantClipFromExternal(sourceLabel: "2x Volume")
         }
         if volumeDoubleTapEnabled {
             volumeMonitor.start(keepAliveInBackground: true)
+        }
+        refreshBroadcastStatus()
+        broadcastPollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.refreshBroadcastStatus()
+        }
+    }
+
+    deinit {
+        broadcastPollTimer?.invalidate()
+    }
+
+    private static func detectBroadcastExtension() -> Bool {
+        guard let plugInsURL = Bundle.main.builtInPlugInsURL,
+              let items = try? FileManager.default.contentsOfDirectory(at: plugInsURL, includingPropertiesForKeys: nil) else {
+            return false
+        }
+        return items.contains { $0.pathExtension == "appex" }
+    }
+
+    func refreshBroadcastStatus() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroupID) else {
+            isBroadcastRunning = false
+            return
+        }
+        defaults.synchronize()
+        let active = defaults.bool(forKey: "isBroadcastActive")
+        let heartbeat = defaults.double(forKey: "broadcastHeartbeat")
+        let fresh = (Date().timeIntervalSince1970 - heartbeat) < 6.0
+        let running = active && fresh
+        if isBroadcastRunning != running {
+            DispatchQueue.main.async {
+                self.isBroadcastRunning = running
+            }
         }
     }
 
@@ -118,12 +157,21 @@ final class ClipZoneStore: ObservableObject {
     func setVolumeDoubleTap(enabled: Bool) {
         volumeDoubleTapEnabled = enabled
         if enabled {
+            volumeMonitor.acceptVolumeDownToo = acceptVolumeDownToo
             volumeMonitor.start(keepAliveInBackground: true)
-            showToast("✓ 2x Aumentar Volume (+) ativado!")
+            showToast("✓ 2x Volume ativado!")
         } else {
             volumeMonitor.stop()
             BackgroundAudioKeepAlive.shared.stop()
-            showToast("2x Aumentar Volume (+) desativado.")
+            showToast("2x Volume desativado.")
+        }
+    }
+
+    func setAcceptVolumeDownToo(enabled: Bool) {
+        acceptVolumeDownToo = enabled
+        volumeMonitor.acceptVolumeDownToo = enabled
+        if volumeDoubleTapEnabled {
+            showToast(enabled ? "✓ Agora aceita Volume + ou - (2x)!" : "Agora só Aumentar Volume (+) 2x.")
         }
     }
 

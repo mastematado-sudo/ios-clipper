@@ -189,6 +189,31 @@ struct ClipTabView: View {
                     .buttonStyle(.plain)
 
                     VStack(spacing: 10) {
+                        if !store.hasBroadcastExtension {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundColor(.red)
+                                Text("Este IPA foi instalado sem a extensão ReplayKit (ClipZone-ESign). Para gravar fora do app (no Free Fire), instale o ClipZone-Full.ipa ou assine mantendo PlugIns.")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(.red)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        } else {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(store.isBroadcastRunning ? Color.green : Color.orange)
+                                    .frame(width: 10, height: 10)
+                                Text(store.isBroadcastRunning ? "GRAVANDO FORA DO APP — Pode abrir o Free Fire!" : "GRAVADOR PARADO — Ative abaixo antes de abrir o jogo")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(store.isBroadcastRunning ? .green : .orange)
+                                Spacer()
+                            }
+                            .padding(10)
+                            .background((store.isBroadcastRunning ? Color.green : Color.orange).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        }
+
                         ZStack {
                             HStack {
                                 Image(systemName: "record.circle.fill")
@@ -417,7 +442,18 @@ struct EngineView: View {
                     ))
                     .tint(neonPurple)
 
-                    Text("Funciona dentro do app e em segundo plano enquanto o áudio estiver ativo. Mantenha o volume abaixo de 100% para o iOS detectar os 2 cliques no +.")
+                    Toggle("Aceitar também Diminuir Volume (-) 2x", isOn: Binding(
+                        get: { store.acceptVolumeDownToo },
+                        set: { store.setAcceptVolumeDownToo(enabled: $0) }
+                    ))
+                    .tint(neonPurple)
+
+                    Text("Funciona dentro do app e em segundo plano no Free Fire. Se jogar com o volume no 100%, ative a opção de Diminuir Volume (-) ou deixe 1 ponto abaixo do máximo.")
+                        .font(.caption2)
+                        .foregroundColor(.gray)
+                }
+                Section("Atalho Extra (100% Garantido Fora do App)") {
+                    Text("Se o iOS suspender o app em jogos muito pesados, você ainda pode clipar sem sair do Free Fire usando Ajustes → Acessibilidade → Toque → Toque Atrás (ou AssistiveTouch) → Atalho \"Salvar Clipe (ClipZone)\".")
                         .font(.caption2)
                         .foregroundColor(.gray)
                 }

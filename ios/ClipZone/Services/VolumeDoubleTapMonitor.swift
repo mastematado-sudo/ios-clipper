@@ -1,16 +1,17 @@
 import Foundation
 import AVFoundation
 
-/// Detecta 2 toques rápidos no botão Aumentar Volume (+) tanto com o app aberto
-/// quanto em segundo plano (enquanto a sessão de áudio está ativa) e dispara o clipe.
+/// Detecta 2 toques rápidos no botão Aumentar Volume (+) (ou qualquer botão de volume, se configurado)
+/// tanto com o app aberto quanto em segundo plano (enquanto o keep-alive de áudio está ativo).
 final class VolumeDoubleTapMonitor: NSObject {
     private let stateQueue = DispatchQueue(label: "com.clipzone.volume.monitor")
     private var lastVolume: Float = AVAudioSession.sharedInstance().outputVolume
-    private var lastUpTap: Date?
+    private var lastTapDate: Date?
     private var observation: NSKeyValueObservation?
-    private var keepAliveActive = false
+    private var interruptionObserver: NSObjectProtocol?
 
-    var doubleTapWindow: TimeInterval = 0.65
+    var doubleTapWindow: TimeInterval = 0.80
+    var acceptVolumeDownToo: Bool = false
     var onDoubleVolumeUp: (() -> Void)?
 
     func start(keepAliveInBackground: Bool = true) {
@@ -22,29 +23,42 @@ final class VolumeDoubleTapMonitor: NSObject {
 
         if keepAliveInBackground {
             BackgroundAudioKeepAlive.shared.start()
-            keepAliveActive = true
         }
 
         stateQueue.sync {
             self.lastVolume = session.outputVolume
-            self.lastUpTap = nil
+            self.lastTapDate = nil
+        }
+
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: session,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.stateQueue.async {
+                self.lastVolume = AVAudioSession.sharedInstance().outputVolume
+                self.lastTapDate = nil
+            }
         }
 
         observation = session.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
             guard let self = self, let newVal = change.newValue else { return }
             self.stateQueue.async {
-                let increased = newVal > self.lastVolume + 0.001
+                let delta = newVal - self.lastVolume
                 self.lastVolume = newVal
-                guard increased else { return }
+
+                let validTap = self.acceptVolumeDownToo ? (abs(delta) > 0.001) : (delta > 0.001)
+                guard validTap else { return }
 
                 let now = Date()
-                if let prev = self.lastUpTap, now.timeIntervalSince(prev) <= self.doubleTapWindow {
-                    self.lastUpTap = nil
+                if let prev = self.lastTapDate, now.timeIntervalSince(prev) <= self.doubleTapWindow {
+                    self.lastTapDate = nil
                     DispatchQueue.main.async {
                         self.onDoubleVolumeUp?()
                     }
                 } else {
-                    self.lastUpTap = now
+                    self.lastTapDate = now
                 }
             }
         }
@@ -53,9 +67,12 @@ final class VolumeDoubleTapMonitor: NSObject {
     func stop() {
         observation?.invalidate()
         observation = nil
-        keepAliveActive = false
+        if let obs = interruptionObserver {
+            NotificationCenter.default.removeObserver(obs)
+            interruptionObserver = nil
+        }
         stateQueue.async {
-            self.lastUpTap = nil
+            self.lastTapDate = nil
         }
     }
 }

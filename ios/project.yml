@@ -72,6 +72,7 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
           RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
         NSPhotoLibraryAddUsageDescription: Exporta seus clipes retroativos para a Galeria.
+        NSPhotoLibraryUsageDescription: Salva seus clipes direto na Galeria do iPhone.
     entitlements:
       path: ClipZoneBroadcastExtension/ClipZoneBroadcastExtension.entitlements
       properties:
