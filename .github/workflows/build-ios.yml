@@ -35,44 +35,34 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             clean build
 
-      - name: Package ClipZone-Full.ipa & ClipZone-ESign.ipa
+      - name: Package single iOS-Clipper.ipa (Complete with ReplayKit)
         working-directory: ios
         run: |
-          # 1) Versão completa (com Broadcast Extension - para AltStore/SideStore/Sideloadly/Xcode)
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
-          zip -r ../ClipZone-Full.ipa Payload
-          rm -rf Payload
-
-          # 2) Versão limpa para ESign (sem PlugIns, sem assinatura antiga)
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/ClipZone.app Payload/ClipZone.app
-          rm -rf Payload/ClipZone.app/PlugIns
           rm -rf Payload/ClipZone.app/Watch
           rm -f Payload/ClipZone.app/embedded.mobileprovision
-          codesign --remove-signature Payload/ClipZone.app || true
-          zip -r ../ClipZone-ESign.ipa Payload
+          zip -r ../iOS-Clipper.ipa Payload
           rm -rf Payload
+          ls -lh ../iOS-Clipper.ipa
 
-          ls -lh ../*.ipa
-
-      - name: Publish IPAs to GitHub Releases (direct download)
+      - name: Publish iOS-Clipper.ipa to GitHub Releases (direct download)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest ClipZone-Full.ipa ClipZone-ESign.ipa --clobber
+            gh release delete-asset latest ClipZone-Full.ipa --yes || true
+            gh release delete-asset latest ClipZone-ESign.ipa --yes || true
+            gh release upload latest iOS-Clipper.ipa --clobber
           else
-            gh release create latest ClipZone-Full.ipa ClipZone-ESign.ipa \
+            gh release create latest iOS-Clipper.ipa \
               --title "iOS Clipper (Latest Build)" \
-              --notes "Download direto dos arquivos .ipa (ClipZone-Full.ipa para AltStore/SideStore/Sideloadly e ClipZone-ESign.ipa para ESign)."
+              --notes "IPA único completo (iOS-Clipper.ipa) com extensão ReplayKit para gravar Free Fire, WhatsApp e outros apps em segundo plano."
           fi
 
-      - name: Upload IPAs as Artifact
+      - name: Upload iOS-Clipper.ipa as Artifact
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: iOS-Clipper-IPAs
-          path: |
-            ClipZone-ESign.ipa
-            ClipZone-Full.ipa
+          name: iOS-Clipper-IPA
+          path: iOS-Clipper.ipa
