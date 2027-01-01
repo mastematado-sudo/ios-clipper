@@ -401,18 +401,23 @@ final class SampleHandler: RPBroadcastSampleHandler {
         for url in urls {
             let asset = AVURLAsset(url: url)
             guard let vTrack = asset.tracks(withMediaType: .video).first else { continue }
-            let duration = asset.duration
-            guard duration.isNumeric, duration.seconds > 0 else { continue }
-            let range = CMTimeRange(start: .zero, duration: duration)
+            let rawDuration = vTrack.timeRange.duration.isNumeric && vTrack.timeRange.duration.seconds > 0
+                ? vTrack.timeRange.duration
+                : asset.duration
+            guard rawDuration.isNumeric, rawDuration.seconds > 0 else { continue }
+            let range = CMTimeRange(start: .zero, duration: rawDuration)
             do {
                 try compVideo.insertTimeRange(range, of: vTrack, at: cursor)
                 if let aTrack = asset.tracks(withMediaType: .audio).first {
-                    if compAudio == nil {
-                        compAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                    let aDur = min(rawDuration, aTrack.timeRange.duration)
+                    if aDur.isNumeric && aDur.seconds > 0 {
+                        if compAudio == nil {
+                            compAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                        }
+                        try? compAudio?.insertTimeRange(CMTimeRange(start: .zero, duration: aDur), of: aTrack, at: cursor)
                     }
-                    try? compAudio?.insertTimeRange(range, of: aTrack, at: cursor)
                 }
-                cursor = CMTimeAdd(cursor, duration)
+                cursor = CMTimeAdd(cursor, rawDuration)
             } catch {
                 continue
             }
@@ -426,10 +431,34 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let outURL = dir.appendingPathComponent("clip_\(Int(Date().timeIntervalSince1970)).mp4")
         try? FileManager.default.removeItem(at: outURL)
 
-        // Passthrough não re-codifica os frames, mantendo o uso de RAM bem abaixo do limite de 50 MB do iOS.
-        guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough)
-                ?? AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
-            completion(); return
+        let totalSeconds = Int(cursor.seconds.rounded())
+        exportComposition(
+            composition,
+            outputURL: outURL,
+            preset: AVAssetExportPresetPassthrough,
+            fallbackPreset: AVAssetExportPresetHighestQuality,
+            seconds: totalSeconds,
+            completion: completion
+        )
+    }
+
+    private func exportComposition(
+        _ composition: AVMutableComposition,
+        outputURL outURL: URL,
+        preset: String,
+        fallbackPreset: String?,
+        seconds: Int,
+        completion: @escaping () -> Void
+    ) {
+        try? FileManager.default.removeItem(at: outURL)
+        guard let exporter = AVAssetExportSession(asset: composition, presetName: preset) else {
+            if let fb = fallbackPreset {
+                exportComposition(composition, outputURL: outURL, preset: fb, fallbackPreset: nil, seconds: seconds, completion: completion)
+            } else {
+                notifyMessage(title: "iOS Clipper", body: "Não foi possível criar exportador de vídeo.")
+                completion()
+            }
+            return
         }
         exporter.outputURL = outURL
         exporter.outputFileType = .mp4
@@ -437,8 +466,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
         exporter.exportAsynchronously {
             guard exporter.status == .completed else {
                 try? FileManager.default.removeItem(at: outURL)
-                self.notifyMessage(title: "iOS Clipper", body: "Falha ao exportar clipe (\(exporter.error?.localizedDescription ?? "erro")).")
-                completion(); return
+                if let fb = fallbackPreset {
+                    self.exportComposition(composition, outputURL: outURL, preset: fb, fallbackPreset: nil, seconds: seconds, completion: completion)
+                } else {
+                    self.notifyMessage(title: "iOS Clipper", body: "Falha ao exportar clipe (\(exporter.error?.localizedDescription ?? "erro")).")
+                    completion()
+                }
+                return
             }
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
                 guard status == .authorized || status == .limited else {
@@ -451,7 +485,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }) { [weak self] success, _ in
                     try? FileManager.default.removeItem(at: outURL)
                     if success {
-                        self?.notifySaved(seconds: Int(cursor.seconds.rounded()))
+                        self?.notifySaved(seconds: seconds)
                     } else {
                         self?.notifyMessage(title: "iOS Clipper", body: "Falha ao salvar o vídeo na Galeria.")
                     }

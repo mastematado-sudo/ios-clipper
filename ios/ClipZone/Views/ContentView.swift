@@ -215,41 +215,61 @@ struct ClipTabView: View {
                         }
 
                         ZStack {
-                            HStack {
-                                Image(systemName: "record.circle.fill")
-                                Text("Ativar Gravador do iPhone (ReplayKit)")
+                            HStack(spacing: 8) {
+                                Image(systemName: store.isBroadcastRunning ? "record.circle.fill" : "dot.radiowaves.left.and.right")
+                                Text(store.isBroadcastRunning ? "Gravador Ativo (Toque p/ Parar)" : "Ativar Gravador do iPhone (Grava Tudo)")
                                     .font(.subheadline.bold())
                             }
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(LinearGradient(colors: [neonPurple, Color.purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12))
+                            .frame(height: 52)
+                            .background(
+                                LinearGradient(
+                                    colors: store.isBroadcastRunning ? [Color.green, Color.teal] : [neonPurple, Color.purple],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 14)
+                            )
+                            .allowsHitTesting(false)
 
                             BroadcastPickerView()
-                                .frame(maxWidth: .infinity, maxHeight: 46)
-                                .opacity(0.02)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
                         }
+                        .frame(height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                        Button {
-                            store.toggleRealScreenRecording()
-                        } label: {
-                            Label(
-                                store.isRecordingScreen ? "Parar & Salvar na Galeria" : "Gravação Rápida (No App)",
-                                systemImage: store.isRecordingScreen ? "stop.circle.fill" : "video.fill"
-                            )
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(store.isRecordingScreen ? .red : neonPurple)
-
-                        Text("Toque em 'Ativar Gravador do iPhone' → selecione 'ClipZone Gravador' → Iniciar Transmissão. Depois aperte 2x o botão Aumentar Volume (+) a qualquer momento (inclusive dentro do jogo) para salvar os últimos \(store.activeGame.clipDuration) segundos na Galeria!")
+                        Text("Toque no botão acima → selecione 'ClipZone Gravador' → Iniciar Transmissão. Ele vai gravar Free Fire, WhatsApp e qualquer app! Depois aperte 2x Aumentar Volume (+) (ou Toque Atrás / AssistiveTouch) para salvar os últimos \(store.activeGame.clipDuration)s direto na Galeria sem abrir este app.")
                             .font(.caption2)
                             .foregroundColor(.gray)
 
                         Toggle("Som Interno do Jogo", isOn: $store.captureGameAudio).tint(neonPurple)
                         Toggle("Microfone (Minha Voz)", isOn: $store.captureMicAudio).tint(neonPurple)
+                        Toggle("2x Volume (+) clipa em segundo plano", isOn: Binding(
+                            get: { store.volumeDoubleTapEnabled },
+                            set: { store.setVolumeDoubleTap(enabled: $0) }
+                        )).tint(neonPurple)
+                        Toggle("Aceitar Volume (-) também", isOn: Binding(
+                            get: { store.acceptVolumeDownToo },
+                            set: { store.setAcceptVolumeDownToo(enabled: $0) }
+                        )).tint(neonPurple)
+
+                        if !store.hasBroadcastExtension {
+                            Button {
+                                store.toggleRealScreenRecording()
+                            } label: {
+                                Label(
+                                    store.isRecordingScreen ? "Parar Teste (Só Dentro do App)" : "Testar Gravador (Só Dentro do App)",
+                                    systemImage: store.isRecordingScreen ? "stop.circle.fill" : "video.fill"
+                                )
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(store.isRecordingScreen ? .red : .gray)
+                        }
                     }
                     .padding(14)
                     .background(cardBg, in: RoundedRectangle(cornerRadius: 18))
